@@ -1,0 +1,15 @@
+{
+  "name": "Stoic Mind Pro",
+  "short_name": "StoicMind",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#0d0d0d",
+  "theme_color": "#0d0d0d",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2942/2942914.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

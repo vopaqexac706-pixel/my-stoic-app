@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0d0d0d">
+    <title>Stoic Mind Pro</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        :root {
+            --bg-color: #0d0d0d;
+            --text-main: #e0e0e0;
+            --text-secondary: #888;
+            --accent: #ffffff;
+            --card-bg: #1a1a1a;
+            --nav-bg: rgba(20, 20, 20, 0.9);
+            --border: #2a2a2a;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: -apple-system, system-ui, sans-serif;
+            margin: 0; padding: 0;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+        }
+
+        .container { max-width: 500px; width: 100%; padding: 40px 20px 140px 20px; box-sizing: border-box; }
+        .screen { display: none; }
+        .screen.active { display: block; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        header { margin-bottom: 30px; }
+        .date { font-size: 0.75rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+        .greeting { font-size: 1.8rem; font-weight: 300; }
+
+        .card { background-color: var(--card-bg); padding: 20px; border-radius: 20px; margin-bottom: 20px; border: 1px solid var(--border); }
+        
+        textarea, input {
+            width: 100%; background: transparent; border: none; border-bottom: 1px solid #333;
+            color: var(--text-main); font-size: 1.1rem; padding: 10px 0; margin-bottom: 15px; outline: none;
+            box-sizing: border-box;
+        }
+
+        .btn {
+            background-color: var(--accent); color: black; border: none; padding: 16px;
+            border-radius: 12px; font-weight: 600; width: 100%; cursor: pointer; transition: opacity 0.2s;
+        }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-outline { background: transparent; color: white; border: 1px solid #444; margin-top: 10px; }
+
+        nav {
+            position: fixed; bottom: 0; width: 100%; max-width: 500px;
+            background: var(--nav-bg); backdrop-filter: blur(15px);
+            display: flex; justify-content: space-around; padding: 15px 0 35px 0; border-top: 1px solid #222;
+            z-index: 100;
+        }
+        .nav-item { color: var(--text-secondary); font-size: 0.7rem; text-decoration: none; display: flex; flex-direction: column; align-items: center; cursor: pointer; flex: 1; }
+        .nav-item.active { color: var(--accent); }
+        .nav-icon { font-size: 1.3rem; margin-bottom: 4px; }
+
+        .journal-item { background: var(--card-bg); padding: 20px; border-radius: 15px; margin-bottom: 15px; border-left: 3px solid #444; }
+        .task-item { display: flex; align-items: center; margin-bottom: 10px; font-size: 0.95rem; }
+        .task-item input[type="checkbox"] { width: auto; margin-right: 12px; }
+        .done { text-decoration: line-through; color: var(--text-secondary); }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="today" class="screen active">
+            <header><div class="date" id="displayDate"></div><div class="greeting">С чистого листа.</div></header>
+            <div class="card">
+                <div id="dailyQuote" style="font-style: italic; color: #ccc;">"У тебя есть власть над твоим разумом — но не над внешними событиями."</div>
+            </div>
+            <textarea id="noteInput" placeholder="О чем ты думаешь?" rows="3"></textarea>
+            <button class="btn" id="saveBtn" onclick="saveNote()">Осмыслить мысль</button>
+        </div>
+
+        <div id="journal" class="screen">
+            <header><div class="greeting">Твой путь</div></header>
+            <div id="journalList"></div>
+        </div>
+
+        <div id="analytics" class="screen">
+            <header><div class="greeting">Анализ разума</div></header>
+            <div class="card">
+                <div id="analyticsText" style="line-height: 1.6;">Здесь появится стоический отчет, когда у тебя будет больше записей.</div>
+            </div>
+            <button class="btn btn-outline" id="analyzeBtn" onclick="generateAnalytics()">Получить отчет</button>
+        </div>
+
+        <div id="projects" class="screen">
+            <header><div class="greeting">Чек-листы</div></header>
+            <div id="projectList"></div>
+            <div class="card">
+                <input type="text" id="projectInput" placeholder="Название новой цели...">
+                <button class="btn" onclick="addProject()">Создать проект</button>
+            </div>
+        </div>
+    </div>
+
+    <nav>
+        <div class="nav-item active" onclick="showScreen('today', this)"><span class="nav-icon">◈</span>Сегодня</div>
+        <div class="nav-item" onclick="showScreen('journal', this)"><span class="nav-icon">◎</span>Журнал</div>
+        <div class="nav-item" onclick="showScreen('analytics', this)"><span class="nav-icon">◒</span>Аналитика</div>
+        <div class="nav-item" onclick="showScreen('projects', this)"><span class="nav-icon">⬟</span>Проекты</div>
+    </nav>
+
+    <script>
+        const API_KEY = 'AIzaSyD3Q-0ClqR2yYMJ6y2GDLyMAUT7g9cOS4c';
+        const API_URL = `https://generativelanguage.googleapis.com/v1/models/gemini-1.5-flash:generateContent?key=${API_KEY}`;
+
+        let journalData = JSON.parse(localStorage.getItem('stoic_journal')) || [];
+        let projectsData = JSON.parse(localStorage.getItem('stoic_projects')) || [];
+
+        window.onload = () => {
+            document.getElementById('displayDate').innerText = new Date().toLocaleDateString('ru-RU', {day:'numeric', month:'long'});
+            renderJournal();
+            renderProjects();
+        };
+
+        function showScreen(screenId, el) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            el.classList.add('active');
+            window.scrollTo(0, 0);
+        }
+
+        async function saveNote() {
+            const input = document.getElementById('noteInput');
+            if(!input.value.trim()) return;
+            const btn = document.getElementById('saveBtn');
+            btn.innerText = "Размышляю..."; btn.disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: `Ты — стоический наставник. Дай ОЧЕНЬ короткий (до 15 слов) совет на эту мысль на русском языке: "${input.value}"` }] }] })
+                });
+
+                if (!response.ok) throw new Error('Ошибка API. Возможно, нужен VPN или запуск через сервер.');
+
+                const data = await response.json();
+                const aiResponse = data.candidates[0].content.parts[0].text;
+
+                journalData.unshift({ text: input.value, aiResponse, date: new Date().toLocaleString('ru-RU') });
+                localStorage.setItem('stoic_journal', JSON.stringify(journalData));
+                renderJournal();
+                input.value = ''; 
+                btn.innerText = "Осмыслить мысль"; btn.disabled = false;
+                showScreen('journal', document.querySelectorAll('.nav-item')[1]);
+            } catch (e) { 
+                console.error(e);
+                alert("Ошибка: Не удалось отправить мысль. Если ты открываешь файл просто из папки, браузер блокирует запрос. Попробуй загрузить на GitHub Pages."); 
+                btn.innerText = "Осмыслить мысль"; btn.disabled = false; 
+            }
+        }
+
+        async function generateAnalytics() {
+            if(journalData.length < 2) return alert("Нужно хотя бы 2 записи для анализа.");
+            const btn = document.getElementById('analyzeBtn');
+            btn.innerText = "Анализ..."; btn.disabled = true;
+
+            try {
+                const logs = journalData.slice(0, 5).map(j => j.text).join(" | ");
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: `Проанализируй эти мысли и скажи кратко, на чем стоит сфокусироваться сегодня: ${logs}` }] }] })
+                });
+                const data = await response.json();
+                document.getElementById('analyticsText').innerText = data.candidates[0].content.parts[0].text;
+            } catch (e) { alert("Ошибка анализа. Проверь соединение."); }
+            btn.innerText = "Обновить отчет"; btn.disabled = false;
+        }
+
+        // --- Функции для Проектов ---
+        function addProject() {
+            const input = document.getElementById('projectInput');
+            if(!input.value.trim()) return;
+            projectsData.push({ id: Date.now(), title: input.value, tasks: [] });
+            localStorage.setItem('stoic_projects', JSON.stringify(projectsData));
+            input.value = ''; renderProjects();
+        }
+
+        function addTask(projectId) {
+            const text = prompt("Что нужно сделать?");
+            if(!text) return;
+            const p = projectsData.find(p => p.id === projectId);
+            p.tasks.push({ id: Date.now(), text, done: false });
+            localStorage.setItem('stoic_projects', JSON.stringify(projectsData));
+            renderProjects();
+        }
+
+        function toggleTask(pId, tId) {
+            const p = projectsData.find(p => p.id === pId);
+            const t = p.tasks.find(t => t.id === tId);
+            t.done = !t.done;
+            localStorage.setItem('stoic_projects', JSON.stringify(projectsData));
+            renderProjects();
+        }
+
+        function deleteProject(id) {
+            if(confirm("Удалить цель?")) {
+                projectsData = projectsData.filter(p => p.id !== id);
+                localStorage.setItem('stoic_projects', JSON.stringify(projectsData));
+                renderProjects();
+            }
+        }
+
+        // --- Рендеринг списков ---
+        function renderJournal() {
+            const container = document.getElementById('journalList');
+            if(journalData.length === 0) {
+                container.innerHTML = '<div style="text-align:center; color:#555; margin-top:20px;">Пока пусто. Запиши первую мысль.</div>';
+                return;
+            }
+            container.innerHTML = journalData.map(e => `
+                <div class="journal-item">
+                    <small style="color:#555">${e.date}</small><br>
+                    <div style="margin:5px 0"><b>${e.text}</b></div>
+                    <div style="color:#aaa; font-style:italic; font-size:0.9rem">— ${e.aiResponse}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderProjects() {
+            const container = document.getElementById('projectList');
+            container.innerHTML = projectsData.map(p => `
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                        <b>${p.title}</b>
+                        <span onclick="deleteProject(${p.id})" style="color:#ff4444; cursor:pointer; font-size:0.8rem;">✕</span>
+                    </div>
+                    ${p.tasks.map(t => `
+                        <div class="task-item">
+                            <input type="checkbox" ${t.done?'checked':''} onclick="toggleTask(${p.id}, ${t.id})">
+                            <span class="${t.done?'done':''}">${t.text}</span>
+                        </div>
+                    `).join('')}
+                    <button class="btn btn-outline" style="font-size:0.8rem; padding:8px;" onclick="addTask(${p.id})">+ Задача</button>
+                </div>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
